@@ -68,7 +68,7 @@ def split_header(text, split=None):
     return text[:cut], text[cut:]
 
 
-def overlay_png(path, header, source_title, split, label, context="", vid_bottom=1268):
+def overlay_png(path, header, source_title, split, label, context="", vid_bottom=1268, cta=""):
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     tag, ft = label, font("bold", 34)
@@ -88,6 +88,14 @@ def overlay_png(path, header, source_title, split, label, context="", vid_bottom
         lines = [context[i:i + 20] for i in range(0, len(context), 20)][:2]
         for i, ln in enumerate(lines):
             ctext(d, vid_bottom + 36 + i * 62, ln, fc, "white", 4)
+    if cta:   # 登録の呼びかけ（「|」より前を黄色）
+        hi, _, lo = cta.partition("|")
+        fcta = font("black", 50)
+        w1, w2 = d.textlength(hi, font=fcta), d.textlength(lo, font=fcta)
+        x = (W - w1 - w2) / 2
+        y = (vid_bottom + 190 if context else vid_bottom) + 52
+        d.text((x, y), hi, font=fcta, fill=YELLOW, stroke_width=5, stroke_fill="black")
+        d.text((x + w1, y), lo, font=fcta, fill="white", stroke_width=5, stroke_fill="black")
     if source_title:
         ctext(d, 1440 if not context else max(1440, vid_bottom + 190), f"「{source_title}」より", font("medium", 32), "#bdbdbd")
     im.save(path)
@@ -114,6 +122,7 @@ def main():
     ap.add_argument("--label", default=CFG.get("LABEL_DEFAULT", "粗品切り抜き"))
     ap.add_argument("--context", default="", help="動画の下に出す状況の一言（20字×2行まで）")
     ap.add_argument("--zoom", type=float, default=1.0, help="動画の拡大率。左右を切って大きく見せる（例 1.25）")
+    ap.add_argument("--cta", default=CFG.get("CTA_TEXT", ""), help="登録の呼びかけ。「|」より前が黄色。空文字で消す")
     ap.add_argument("--still", type=float, help="この秒（切り出し後）の1枚だけPNGで書き出す（見本用）")
     a = ap.parse_args()
 
@@ -121,7 +130,7 @@ def main():
     vh = round(608 * a.zoom / 2) * 2
     vid_y = VID_Y - 40 if a.zoom > 1 else VID_Y   # 拡大分は主に下へ伸ばす（ヘッダーと重ねない）
     ov = os.path.join(tmp, "ov.png")
-    overlay_png(ov, a.header, a.source_title, a.split, a.label, a.context, vid_y + vh)
+    overlay_png(ov, a.header, a.source_title, a.split, a.label, a.context, vid_y + vh, a.cta)
     subs = json.load(open(a.subs, encoding="utf-8")) if a.subs else []
 
     inputs = ["-ss", str(a.start)] + (["-to", str(a.end)] if a.end else []) + ["-i", a.src, "-i", ov]
