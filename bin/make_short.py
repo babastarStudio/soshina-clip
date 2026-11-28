@@ -68,7 +68,7 @@ def split_header(text, split=None):
     return text[:cut], text[cut:]
 
 
-def overlay_png(path, header, source_title, split, label):
+def overlay_png(path, header, source_title, split, label, context="", vid_bottom=1268):
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     tag, ft = label, font("bold", 34)
@@ -83,8 +83,13 @@ def overlay_png(path, header, source_title, split, label):
     if l1:
         ctext(d, 360, l1, fh, "white", 6)
     ctext(d, 470 if l1 else 415, l2, fh, YELLOW, 6)
+    if context:   # 状況の一言（動画の直下）。長い時は2行まで
+        fc = font("bold", 46)
+        lines = [context[i:i + 20] for i in range(0, len(context), 20)][:2]
+        for i, ln in enumerate(lines):
+            ctext(d, vid_bottom + 36 + i * 62, ln, fc, "white", 4)
     if source_title:
-        ctext(d, 1440, f"「{source_title}」より", font("medium", 32), "#bdbdbd")
+        ctext(d, 1440 if not context else max(1440, vid_bottom + 190), f"「{source_title}」より", font("medium", 32), "#bdbdbd")
     im.save(path)
 
 
@@ -107,15 +112,22 @@ def main():
     ap.add_argument("--speed", type=float, default=float(CFG.get("DEFAULT_SPEED", 1.0))); ap.add_argument("--subs")
     ap.add_argument("--split", type=int)
     ap.add_argument("--label", default=CFG.get("LABEL_DEFAULT", "粗品切り抜き"))
+    ap.add_argument("--context", default="", help="動画の下に出す状況の一言（20字×2行まで）")
+    ap.add_argument("--zoom", type=float, default=1.0, help="動画の拡大率。左右を切って大きく見せる（例 1.25）")
+    ap.add_argument("--still", type=float, help="この秒（切り出し後）の1枚だけPNGで書き出す（見本用）")
     a = ap.parse_args()
 
     tmp = tempfile.mkdtemp()
-    ov = os.path.join(tmp, "ov.png"); overlay_png(ov, a.header, a.source_title, a.split, a.label)
+    vh = round(608 * a.zoom / 2) * 2
+    vid_y = VID_Y - 40 if a.zoom > 1 else VID_Y   # 拡大分は主に下へ伸ばす（ヘッダーと重ねない）
+    ov = os.path.join(tmp, "ov.png")
+    overlay_png(ov, a.header, a.source_title, a.split, a.label, a.context, vid_y + vh)
     subs = json.load(open(a.subs, encoding="utf-8")) if a.subs else []
 
     inputs = ["-ss", str(a.start)] + (["-to", str(a.end)] if a.end else []) + ["-i", a.src, "-i", ov]
     sp = a.speed
-    fc = [f"[0:v]setpts=PTS/{sp},scale=1080:-2,pad=1080:1920:0:{VID_Y}:black,setsar=1[bg]",
+    scale = (f"scale=-2:{vh},crop=1080:{vh}" if a.zoom > 1 else "scale=1080:-2")
+    fc = [f"[0:v]setpts=PTS/{sp},{scale},pad=1080:1920:0:{vid_y}:black,setsar=1[bg]",
           "[bg][1:v]overlay=0:0[v0]"]
     last = "v0"
     for i, s in enumerate(subs):
@@ -125,6 +137,10 @@ def main():
         fc.append(f"[{last}][{i + 2}:v]overlay=0:1280:enable='between(t,{st:.3f},{en:.3f})'[v{i + 1}]")
         last = f"v{i + 1}"
     fc.append(f"[0:a]atempo={sp}[a]")
+    if a.still is not None:
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(fc[:-1]),
+               "-map", f"[{last}]", "-ss", str(a.still), "-frames:v", "1", a.out]
+        subprocess.run(cmd, check=True); print("done:", a.out); return
     cmd = ["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(fc),
            "-map", f"[{last}]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", CFG.get("VIDEO_CRF", "20"),
            "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out]
