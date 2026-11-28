@@ -132,6 +132,7 @@ def main():
     ap.add_argument("--context", default="", help="動画の下に出す状況の一言（20字×2行まで）")
     ap.add_argument("--zoom", type=float, default=1.0, help="動画の拡大率。左右を切って大きく見せる（例 1.25）")
     ap.add_argument("--cta", default=CFG.get("CTA_TEXT", ""), help="登録の呼びかけ。「|」より前が黄色。空文字で消す")
+    ap.add_argument("--segments", help="複数区間をつなぐ: 976.2-994.15,1010.95-1036.9,...（--start/--end の代わり）")
     ap.add_argument("--still", type=float, help="この秒（切り出し後）の1枚だけPNGで書き出す（見本用）")
     a = ap.parse_args()
 
@@ -142,10 +143,23 @@ def main():
     overlay_png(ov, a.header, a.source_title, a.split, a.label, a.context, vid_y + vh, a.cta)
     subs = json.load(open(a.subs, encoding="utf-8")) if a.subs else []
 
-    inputs = ["-ss", str(a.start)] + (["-to", str(a.end)] if a.end else []) + ["-i", a.src, "-i", ov]
     sp = a.speed
     scale = (f"scale=-2:{vh},crop=1080:{vh}" if a.zoom > 1 else "scale=1080:-2")
-    fc = [f"[0:v]setpts=PTS/{sp},{scale},pad=1080:1920:0:{vid_y}:black,setsar=1[bg]",
+    if a.segments:
+        segs = [tuple(map(float, x.split("-"))) for x in a.segments.split(",")]
+        base = min(x for x, _ in segs)
+        a.start = base
+        inputs = ["-ss", str(base), "-to", str(max(y for _, y in segs)), "-i", a.src, "-i", ov]
+        fc = []
+        for i, (x, y) in enumerate(segs):
+            fc.append(f"[0:v]trim=start={x - base:.3f}:end={y - base:.3f},setpts=PTS-STARTPTS[sv{i}]")
+            fc.append(f"[0:a]atrim=start={x - base:.3f}:end={y - base:.3f},asetpts=PTS-STARTPTS[sa{i}]")
+        fc.append("".join(f"[sv{i}][sa{i}]" for i in range(len(segs))) + f"concat=n={len(segs)}:v=1:a=1[cv][ca]")
+        vin, ain = "[cv]", "[ca]"
+    else:
+        inputs = ["-ss", str(a.start)] + (["-to", str(a.end)] if a.end else []) + ["-i", a.src, "-i", ov]
+        fc, vin, ain = [], "[0:v]", "[0:a]"
+    fc += [f"{vin}setpts=PTS/{sp},{scale},pad=1080:1920:0:{vid_y}:black,setsar=1[bg]",
           "[bg][1:v]overlay=0:0[v0]"]
     last = "v0"
     for i, s in enumerate(subs):
@@ -154,7 +168,7 @@ def main():
         st, en = (s["s"] - a.start) / sp, (s["e"] - a.start) / sp
         fc.append(f"[{last}][{i + 2}:v]overlay=0:1280:enable='between(t,{st:.3f},{en:.3f})'[v{i + 1}]")
         last = f"v{i + 1}"
-    fc.append(f"[0:a]atempo={sp}[a]")
+    fc.append(f"{ain}atempo={sp}[a]")
     if a.still is not None:
         cmd = ["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(fc[:-1]),
                "-map", f"[{last}]", "-ss", str(a.still), "-frames:v", "1", a.out]
