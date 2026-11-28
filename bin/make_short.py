@@ -5,7 +5,7 @@
   python3 make_short.py --src clip.mp4 --out out.mp4 \
       --header "日本一のツッコミで殴られた粗品" \
       --source-title "タクシーの運転手に殴られた" \
-      [--start 0 --end 12] [--speed 1.1] [--subs subs.json] [--split 9] [--label やられる粗品]
+      [--start 0 --end 12] [--speed 1.1] [--subs subs.json] [--split 9] [--label バチが当たる粗品]
 
 subs.json は元クリップの時刻で [{"s":0.5,"e":2.0,"t":"1-2-4やないかぇー！"}, ...]
 """
@@ -93,11 +93,11 @@ def overlay_png(path, header, source_title, split, label, context="", vid_bottom
         fcta = font("black", 50)
         w1, w2 = d.textlength(hi, font=fcta), d.textlength(lo, font=fcta)
         x = (W - w1 - w2) / 2
-        y = (vid_bottom + 190 if context else vid_bottom) + 52
+        y = 1470   # 画面下の YouTube の表示（タイトル等、下から約2割）に重ならない一番下
         d.text((x, y), hi, font=fcta, fill=YELLOW, stroke_width=5, stroke_fill="black")
         d.text((x + w1, y), lo, font=fcta, fill="white", stroke_width=5, stroke_fill="black")
     if source_title:
-        ctext(d, 1440 if not context else max(1440, vid_bottom + 190), f"「{source_title}」より", font("medium", 32), "#bdbdbd")
+        ctext(d, (vid_bottom + 190) if context else (vid_bottom + 40), f"「{source_title}」より", font("medium", 32), "#bdbdbd")
     im.save(path)
 
 
