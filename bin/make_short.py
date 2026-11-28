@@ -75,15 +75,15 @@ def overlay_png(path, header, source_title, split, label, context="", vid_bottom
     tw = d.textlength(tag, font=ft)
     icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", CFG.get("LABEL_ICON", ""))
     has_icon = bool(CFG.get("LABEL_ICON")) and os.path.isfile(icon_path)
-    isz, gap = 120, 14
-    shift = (isz + gap) / 2 if has_icon else 0   # アイコン＋ラベルの組を中央に置く
-    x0 = (W - tw) / 2 + shift
+    isz, gap = 84, 12
+    shift = (isz + gap) / 2 if has_icon else 0   # ラベル＋アイコンの組を中央に置く
+    x0 = (W - tw) / 2 - shift
     d.rounded_rectangle([x0 - 24, 250, x0 + tw + 24, 310], radius=30, fill=YELLOW)
     d.text((x0, 254), tag, font=ft, fill="black")
-    if has_icon:   # チャンネルアイコン（花の粗品）をラベルの左に
+    if has_icon:   # チャンネルアイコン（花の粗品）をラベルの右に
         ic = Image.open(icon_path).convert("RGBA")
         ic.thumbnail((isz, isz), Image.LANCZOS)
-        im.alpha_composite(ic, (int(x0 - 24 - gap - ic.width), int(280 - ic.height / 2)))
+        im.alpha_composite(ic, (int(x0 + tw + 24 + gap), int(280 - ic.height / 2)))
     l1, l2 = split_header(header, split)
     fh = font("black", 84)
     for line in (l1, l2):
