@@ -37,14 +37,17 @@
   状況の一言（--context）は使わない
 - 公式「粗品のロケ」が既に切り抜いた場面は避ける
 - 毎回渡すもの: 完成動画、タイトル、概要欄、ハッシュタグ、コメント欄用の出典
-- 投稿は予約投稿ツール `uploader/`（ユーザー作）か、iPhoneのYouTubeアプリで行う
-  - `uploader/` は 2026-12-01 にドライブ youtube-shorts-uploader から取り込み。YouTube Data API で
-    非公開アップロード＋予約公開（publishAt）＋公開後コメント。Windows PCで動く（run_ui.bat で localhost:8000 の画面）
-  - 2026-05 に別チャンネル（mitimiti）で予約公開とコメント投稿まで成功した記録あり（status.json・公開中の動画で確認）。
-    このAPIプロジェクトは非公開ロックにならない
-  - このチャンネル用のトークンはまだ無い。PCで `python auth.py --output OAuth\Token\soshinagachi.json` が必要
-  - 秘密情報（.env、OAuth/、トークン）は git に入れない（.gitignore 済み）
-  - logs/uploader.log には見出ししか残らない（詳細は画面のみ）。投稿の記録は各フォルダの status.json を見る
+- 投稿は **Apps Script の予約投稿**（uploader/apps_script/、PC不要）で行う（2026-12-01 ユーザー決定）
+  - ユーザーの最終確認は YouTube Studio の「予約済み」一覧。そこで差し替え・日時変更・削除をする
+  - Claude の手順：完成動画 → `python3 bin/stage_post.py <動画> --post-id YYYYMMDD_N --title ... --publish-at ...+09:00
+    --source-title ... --source-url ...` → ドライブ youtube/uploader/soshinagachi/inbox/<投稿ID>/ フォルダを作り、
+    部品（video.mp4.partNNN）を全部置いてから最後に upload_config.json を置く（コネクタの create_file、1回1ファイル）
+  - クラウド→ドライブは1回の送信が約3.1MBまで。部品は 2.75MiB（256KiB の倍数）。動画全体は make_short が9.5MB以下に収める
+  - 公開日時は前日までにアップロードが済むよう、少なくとも数時間先にする（Apps Script は15分ごと・公開30分前を切ると失敗扱い）
+  - 状態はドライブの processing / completed / failed と各フォルダの status.json で確認できる
+  - 初回設定はユーザーが SETUP.md の手順で行う（GCPプロジェクト 977899163813 に接続）。秘密情報は Claude に渡さない
+- 旧ツール `uploader/`（Windows PC用、2026-05 に別チャンネルで予約公開成功の実績あり）はコードの参考として残す。
+  秘密情報（.env、OAuth/、トークン）は git に入れない（.gitignore 済み）
 
 ## 場面探し
 1. 字幕があれば `python3 bin/transcript.py sources/<ID>/video.ja.vtt` で一覧化して読む
