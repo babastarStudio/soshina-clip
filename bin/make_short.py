@@ -161,6 +161,8 @@ def main():
     ap.add_argument("--cta", default=CFG.get("CTA_TEXT", ""), help="登録の呼びかけ。「|」より前が黄色。空文字で消す")
     ap.add_argument("--segments", help="複数区間をつなぐ: 976.2-994.15,1010.95-1036.9,...（--start/--end の代わり）")
     ap.add_argument("--wide", action="store_true", help="横長(1920x1080)で書き出す。1分以上3分未満の動画用")
+    ap.add_argument("--max-mb", type=float, default=float(CFG.get("UPLOAD_MAX_MB", 9.5)),
+                    help="これを超えたら2パスで収める（クラウド→ドライブのアップロード上限10MBのため）")
     ap.add_argument("--still", type=float, help="この秒（切り出し後）の1枚だけPNGで書き出す（見本用）")
     a = ap.parse_args()
 
@@ -212,7 +214,25 @@ def main():
            "-map", f"[{last}]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", CFG.get("VIDEO_CRF", "20"),
            "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out]
     subprocess.run(cmd, check=True)
+    fit_size(a.out, a.max_mb, tmp)
     print("done:", a.out)
+
+
+def fit_size(path, max_mb, tmp):
+    """ファイルが max_mb を超えたら、映像のビットレートを決めて2パスで収め直す"""
+    if not max_mb or os.path.getsize(path) <= max_mb * 1e6:
+        return
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                               capture_output=True, text=True, check=True).stdout)
+    vb = int(((max_mb - 0.2) * 1e6 * 8 / dur - 128e3) / 1000)
+    small, log = os.path.join(tmp, "small.mp4"), os.path.join(tmp, "pass")
+    base = ["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-c:v", "libx264", "-preset", "slow",
+            "-b:v", f"{vb}k", "-passlogfile", log]
+    subprocess.run(base + ["-pass", "1", "-an", "-f", "null", os.devnull], check=True)
+    subprocess.run(base + ["-pass", "2", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+                           "-movflags", "+faststart", small], check=True)
+    os.replace(small, path)
+    print(f"size: {os.path.getsize(path) / 1e6:.1f} MB（{max_mb} MB 以下に収めた）")
 
 
 if __name__ == "__main__":
