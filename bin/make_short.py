@@ -110,6 +110,33 @@ def overlay_png(path, header, source_title, split, label, context="", vid_bottom
     im.save(path)
 
 
+def overlay_wide_png(path, header, source_title, label):
+    WW, HH = 1920, 1080
+    im = Image.new("RGBA", (WW, HH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    ft, fh = font("bold", 34), font("black", 64)
+    tw = d.textlength(label, font=ft)
+    hw = d.textlength(header, font=fh)
+    icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", CFG.get("LABEL_ICON", ""))
+    has_icon = bool(CFG.get("LABEL_ICON")) and os.path.isfile(icon_path)
+    isz = 70 if has_icon else 0
+    total = tw + 48 + 24 + hw + (isz + 16 if has_icon else 0)
+    x = (WW - total) / 2
+    d.rounded_rectangle([x, 44, x + tw + 48, 104], radius=30, fill=YELLOW)
+    d.text((x + 24, 48), label, font=ft, fill="black")
+    x += tw + 48 + 24
+    l1, l2 = split_header(header)
+    d.text((x, 30), l1, font=fh, fill="white", stroke_width=5, stroke_fill="black")
+    d.text((x + d.textlength(l1, font=fh), 30), l2, font=fh, fill=YELLOW, stroke_width=5, stroke_fill="black")
+    if has_icon:
+        ic = Image.open(icon_path).convert("RGBA"); ic.thumbnail((isz, isz), Image.LANCZOS)
+        im.alpha_composite(ic, (int(x + hw + 16), int(74 - ic.height / 2)))
+    if source_title:
+        f2 = font("medium", 30); t = f"「{source_title}」より"
+        d.text(((WW - d.textlength(t, font=f2)) / 2, 1030), t, font=f2, fill="#bdbdbd")
+    im.save(path)
+
+
 def sub_png(path, text):
     im = Image.new("RGBA", (W, 160), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -133,6 +160,7 @@ def main():
     ap.add_argument("--zoom", type=float, default=1.0, help="動画の拡大率。左右を切って大きく見せる（例 1.25）")
     ap.add_argument("--cta", default=CFG.get("CTA_TEXT", ""), help="登録の呼びかけ。「|」より前が黄色。空文字で消す")
     ap.add_argument("--segments", help="複数区間をつなぐ: 976.2-994.15,1010.95-1036.9,...（--start/--end の代わり）")
+    ap.add_argument("--wide", action="store_true", help="横長(1920x1080)で書き出す。1分以上3分未満の動画用")
     ap.add_argument("--still", type=float, help="この秒（切り出し後）の1枚だけPNGで書き出す（見本用）")
     a = ap.parse_args()
 
@@ -140,7 +168,10 @@ def main():
     vh = round(608 * a.zoom / 2) * 2
     vid_y = VID_Y - 40 if a.zoom > 1 else VID_Y   # 拡大分は主に下へ伸ばす（ヘッダーと重ねない）
     ov = os.path.join(tmp, "ov.png")
-    overlay_png(ov, a.header, a.source_title, a.split, a.label, a.context, vid_y + vh, a.cta)
+    if a.wide:
+        overlay_wide_png(ov, a.header, a.source_title, a.label)
+    else:
+        overlay_png(ov, a.header, a.source_title, a.split, a.label, a.context, vid_y + vh, a.cta)
     subs = json.load(open(a.subs, encoding="utf-8")) if a.subs else []
 
     sp = a.speed
@@ -159,7 +190,11 @@ def main():
     else:
         inputs = ["-ss", str(a.start)] + (["-to", str(a.end)] if a.end else []) + ["-i", a.src, "-i", ov]
         fc, vin, ain = [], "[0:v]", "[0:a]"
-    fc += [f"{vin}setpts=PTS/{sp},{scale},pad=1080:1920:0:{vid_y}:black,setsar=1[bg]",
+    if a.wide:   # 動画は 1600x900 で中央（上下にヘッダーと元タイトルの帯）
+        scale, pad = "scale=1600:900", "pad=1920:1080:160:116:black"
+    else:
+        pad = f"pad=1080:1920:0:{vid_y}:black"
+    fc += [f"{vin}setpts=PTS/{sp},{scale},{pad},setsar=1[bg]",
           "[bg][1:v]overlay=0:0[v0]"]
     last = "v0"
     for i, s in enumerate(subs):
