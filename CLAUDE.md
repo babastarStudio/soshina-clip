@@ -37,11 +37,14 @@
   状況の一言（--context）は使わない
 - 公式「粗品のロケ」が既に切り抜いた場面は避ける
 - 毎回渡すもの: 完成動画、タイトル、概要欄、ハッシュタグ、コメント欄用の出典
-- 投稿はユーザーがiPhoneのYouTubeアプリから行う（自作APIでのアップロードは審査なしだと非公開に固定されるため使わない）
-  - 予約投稿ツール `uploader/`（ユーザー作、2026-12-01 にドライブ youtube-shorts-uploader から取り込み）。
-    YouTube Data API で非公開アップロード＋予約公開＋公開後コメント。Windows PCで動く。
-    API プロジェクトが YouTube の監査（API Services Audit）を通るまでは、アップロードした動画が「非公開（ロック）」になり公開できない。
-    監査が通るまでは本番投稿に使わない。秘密情報（.env、OAuth/、トークン）は git に入れない（.gitignore 済み）
+- 投稿は予約投稿ツール `uploader/`（ユーザー作）か、iPhoneのYouTubeアプリで行う
+  - `uploader/` は 2026-12-01 にドライブ youtube-shorts-uploader から取り込み。YouTube Data API で
+    非公開アップロード＋予約公開（publishAt）＋公開後コメント。Windows PCで動く（run_ui.bat で localhost:8000 の画面）
+  - 2026-05 に別チャンネル（mitimiti）で予約公開とコメント投稿まで成功した記録あり（status.json・公開中の動画で確認）。
+    このAPIプロジェクトは非公開ロックにならない
+  - このチャンネル用のトークンはまだ無い。PCで `python auth.py --output OAuth\Token\soshinagachi.json` が必要
+  - 秘密情報（.env、OAuth/、トークン）は git に入れない（.gitignore 済み）
+  - logs/uploader.log には見出ししか残らない（詳細は画面のみ）。投稿の記録は各フォルダの status.json を見る
 
 ## 場面探し
 1. 字幕があれば `python3 bin/transcript.py sources/<ID>/video.ja.vtt` で一覧化して読む
