@@ -8,3 +8,11 @@ __pycache__/
 .DS_Store
 !sources/.gitkeep
 !out/.gitkeep
+
+# uploader（YouTube Shorts 予約投稿ツール）の秘密情報・実行時ファイルは入れない
+uploader/.env
+uploader/OAuth/
+uploader/credentials/
+uploader/logs/
+uploader/scripts/
+uploader/**/status.json

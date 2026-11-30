@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YouTube Shorts Uploader</title>
+  <style>
+    :root {
+      --bg:  #080808;
+      --s1:  #0f0f0f;
+      --s2:  #181818;
+      --s3:  #212121;
+      --s4:  #2a2a2a;
+      --b1:  rgba(255,255,255,0.07);
+      --b2:  rgba(255,255,255,0.13);
+      --b3:  rgba(255,255,255,0.22);
+      --red:       #ff2d2d;
+      --red-h:     #ff4747;
+      --red-dim:   rgba(255,45,45,0.12);
+      --red-glow:  rgba(255,45,45,0.28);
+      --green:     #22c55e;
+      --green-dim: rgba(34,197,94,0.12);
+      --blue:      #3b82f6;
+      --blue-dim:  rgba(59,130,246,0.12);
+      --amber:     #f59e0b;
+      --orange:    #f97316;
+      --t1: #f0f0f0;
+      --t2: #888;
+      --t3: #484848;
+      --r:  8px;
+      --r2: 5px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--t1);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', sans-serif;
+      font-size: 13px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    body::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(ellipse 55% 35% at 15% 0%, rgba(255,45,45,0.05) 0%, transparent 100%),
+        radial-gradient(ellipse 40% 30% at 85% 100%, rgba(59,130,246,0.03) 0%, transparent 100%);
+    }
+
+    /* ═══ SHELL ═══ */
+    .app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    /* ── Header ── */
+    .hd {
+      flex-shrink: 0; height: 50px;
+      background: var(--s1); border-bottom: 1px solid var(--b1);
+      display: flex; align-items: center; padding: 0 18px; gap: 12px;
+    }
+    .hd-logo {
+      width: 26px; height: 26px; border-radius: 6px;
+      background: var(--red); display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; box-shadow: 0 0 16px var(--red-glow);
+    }
+    .hd-title { font-size: 13px; font-weight: 700; }
+    .hd-sep { width: 1px; height: 14px; background: var(--b2); }
+    .hd-sub { font-size: 11px; color: var(--t3); }
+    .hd-right { margin-left: auto; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 20px;
+      background: var(--s2); border: 1px solid var(--b1);
+      font-size: 11px; color: var(--t3);
+    }
+    .pulse {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--green); box-shadow: 0 0 6px var(--green);
+      animation: blink 3s ease-in-out infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.45} }
+
+    /* ── 3-column grid ── */
+    .body {
+      flex: 1; min-height: 0;
+      display: grid;
+      grid-template-columns: 260px 1fr 252px;
+    }
+
+    /* ══ SHARED PANEL BASE ══ */
+    .sidebar, .right-panel {
+      display: flex; flex-direction: column;
+      padding: 14px; overflow: hidden; min-height: 0;
+    }
+    .sidebar     { background: var(--s1); border-right:  1px solid var(--b1); gap: 13px; }
+    .right-panel { background: var(--s1); border-left:   1px solid var(--b1); gap: 0; }
+
+    .sec-lbl {
+      font-size: 10px; font-weight: 700;
+      letter-spacing: 1.1px; text-transform: uppercase; color: var(--t3);
+      margin-bottom: 8px; flex-shrink: 0;
+    }
+
+    /* ── Channel list ── */
+    .ch-list { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+    .ch-btn {
+      display: flex; align-items: center; gap: 9px;
+      padding: 7px 9px; border-radius: var(--r2);
+      border: 1px solid transparent; background: transparent;
+      cursor: pointer; text-align: left; width: 100%; color: var(--t2);
+      transition: background .13s, color .13s;
+    }
+    .ch-btn:hover { background: var(--s2); color: var(--t1); }
+    .ch-btn.active { background: var(--red-dim); border-color: rgba(255,45,45,.25); color: var(--t1); }
+    .ch-av {
+      width: 25px; height: 25px; border-radius: 50%; flex-shrink: 0;
+      background: var(--s3); border: 1px solid var(--b2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--t2);
+      transition: background .13s, color .13s, border-color .13s, box-shadow .13s;
+    }
+    .ch-btn.active .ch-av {
+      background: var(--red-dim); border-color: var(--red);
+      color: var(--red); box-shadow: 0 0 8px var(--red-glow);
+    }
+    .ch-name { font-size: 13px; font-weight: 500; }
+
+    /* ── Video drop zone ── */
+    .sb-video { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .dz {
+      flex: 1; min-height: 0;
+      border: 1.5px dashed var(--b2); border-radius: var(--r);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 6px; cursor: pointer; background: var(--s2); text-align: center; padding: 14px;
+      transition: border-color .13s, background .13s;
+    }
+    .dz:hover { border-color: var(--b3); background: var(--s3); }
+    .dz.drag-over { border-color: var(--red); background: var(--red-dim); border-style: solid; }
+    .dz.ready { border-color: var(--green); background: var(--green-dim); border-style: solid; }
+    .dz-icon { font-size: 22px; line-height: 1; }
+    .dz-label { font-size: 12px; color: var(--t2); }
+    .dz-link { font-size: 11px; color: var(--t3); text-decoration: underline; cursor: pointer; }
+    .dz-link:hover { color: var(--t1); }
+    .dz-file { font-size: 11px; font-weight: 600; color: var(--green); margin-top: 2px; }
+
+    /* ── Queue ── */
+    .q-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; }
+    .q-card {
+      background: var(--s2); border: 1px solid var(--b1); border-radius: var(--r2);
+      padding: 7px 4px; text-align: center;
+      transition: border-color .13s;
+    }
+    .q-card:hover { border-color: var(--b2); }
+    .q-num { font-size: 21px; font-weight: 700; line-height: 1; }
+    .q-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--t3); margin-top: 3px; }
+    .q-inbox .q-num { color: var(--blue); }
+    .q-proc  .q-num { color: var(--amber); }
+    .q-done  .q-num { color: var(--green); }
+    .q-fail  .q-num { color: var(--red); }
+
+    /* ══ MAIN PANEL ══ */
+    .main {
+      display: flex; flex-direction: column;
+      padding: 14px; gap: 11px; min-height: 0; overflow: hidden;
+    }
+
+    /* Tabs */
+    .tabs {
+      flex-shrink: 0; display: flex;
+      background: var(--s2); border: 1px solid var(--b1); border-radius: var(--r2);
+      padding: 3px; gap: 3px;
+    }
+    .tab-btn {
+      flex: 1; padding: 6px 14px; border: none; border-radius: 4px;
+      background: transparent; color: var(--t3); font-size: 12px; font-weight: 500;
+      cursor: pointer; font-family: inherit;
+      transition: background .13s, color .13s;
+    }
+    .tab-btn.active { background: var(--s4); color: var(--t1); }
+    .tab-btn:not(.active):hover { color: var(--t2); }
+
+    /* Form / JSON panels */
+    #mode-form {
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    }
+    #mode-json { flex: 1; min-height: 0; display: none; flex-direction: column; }
+
+    /* Fields */
+    .field { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+    .fl { font-size: 11px; font-weight: 600; color: var(--t2); display: flex; align-items: center; gap: 4px; }
+    .req { color: var(--red); font-size: 10px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex-shrink: 0; }
+
+    input[type="text"], input[type="datetime-local"], textarea {
+      width: 100%; padding: 8px 10px;
+      background: var(--s2); border: 1px solid var(--b1);
+      border-radius: var(--r2); color: var(--t1);
+      font-family: inherit; font-size: 13px; outline: none;
+      transition: border-color .13s, box-shadow .13s, background .13s;
+    }
+    input[type="datetime-local"] { color-scheme: dark; }
+    input::placeholder, textarea::placeholder { color: var(--t3); }
+    input:focus, textarea:focus {
+      border-color: rgba(255,45,45,.45);
+      box-shadow: 0 0 0 3px rgba(255,45,45,.08);
+      background: var(--s3);
+    }
+    textarea { resize: none; line-height: 1.5; }
+    .char-h { font-size: 10px; color: var(--t3); text-align: right; }
+    .char-h.warn { color: var(--amber); }
+
+    /* Toggle */
+    .trow { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; flex-shrink: 0; }
+    .tog { position: relative; width: 32px; height: 18px; flex-shrink: 0; cursor: pointer; }
+    .tog input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .t-trk {
+      position: absolute; inset: 0; border-radius: 9px;
+      background: var(--s4); border: 1px solid var(--b2);
+      transition: background .18s, border-color .18s;
+    }
+    .tog input:checked + .t-trk { background: var(--red); border-color: var(--red); }
+    .t-th {
+      position: absolute; top: 2px; left: 2px;
+      width: 12px; height: 12px; background: #fff; border-radius: 50%;
+      transition: transform .18s; pointer-events: none;
+    }
+    .tog input:checked + .t-trk .t-th { transform: translateX(14px); }
+    .tog-lbl { font-size: 12px; font-weight: 500; color: var(--t2); cursor: pointer; }
+
+    /* JSON drop zone */
+    .jdz {
+      flex: 1;
+      border: 1.5px dashed var(--b2); border-radius: var(--r);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; cursor: pointer; background: var(--s2); text-align: center; padding: 24px;
+      transition: all .13s;
+    }
+    .jdz:hover { border-color: var(--b3); background: var(--s3); }
+    .jdz.drag-over { border-color: var(--red); background: var(--red-dim); border-style: solid; }
+    .jdz.ready { border-color: var(--green); background: var(--green-dim); border-style: solid; }
+
+    /* Action buttons */
+    .actions { flex-shrink: 0; display: grid; grid-template-columns: 1fr 1.8fr; gap: 8px; }
+    .btn {
+      padding: 10px 16px; border: none; border-radius: var(--r2);
+      cursor: pointer; font-size: 13px; font-weight: 600; font-family: inherit;
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+      transition: opacity .13s, transform .1s, background .13s, box-shadow .13s;
+    }
+    .btn:not(:disabled):active { transform: scale(.97); }
+    .btn:disabled { opacity: .35; cursor: not-allowed; }
+    .btn-ghost {
+      background: var(--s2); border: 1px solid var(--b2); color: var(--t1);
+    }
+    .btn-ghost:not(:disabled):hover { background: var(--s3); border-color: var(--b3); }
+    .btn-primary { background: var(--red); color: #fff; }
+    .btn-primary:not(:disabled):hover { background: var(--red-h); box-shadow: 0 4px 18px var(--red-glow); }
+
+    /* ══ RIGHT PANEL ══ */
+    .rp-hd {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px; flex-shrink: 0;
+    }
+    .rp-hd .sec-lbl { margin-bottom: 0; }
+    .ic-btn {
+      background: transparent; border: 1px solid var(--b1); border-radius: 4px;
+      color: var(--t3); cursor: pointer; padding: 3px 8px; font-size: 12px;
+      transition: border-color .13s, color .13s;
+    }
+    .ic-btn:hover { border-color: var(--b2); color: var(--t1); }
+
+    /* Video list */
+    .vlist {
+      flex: 1; overflow-y: auto; overflow-x: hidden;
+      display: flex; flex-direction: column; gap: 5px;
+      min-height: 0; padding-right: 2px;
+    }
+    .vlist::-webkit-scrollbar { width: 3px; }
+    .vlist::-webkit-scrollbar-track { background: transparent; }
+    .vlist::-webkit-scrollbar-thumb { background: var(--s4); border-radius: 2px; }
+    .vlist::-webkit-scrollbar-thumb:hover { background: var(--t3); }
+
+    .vi {
+      flex-shrink: 0; padding: 9px 10px;
+      background: var(--s2); border: 1px solid var(--b1); border-radius: var(--r2);
+      transition: border-color .13s;
+    }
+    .vi:hover { border-color: var(--b2); }
+
+    .vi-top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+
+    /* Status badges */
+    .bdg {
+      padding: 1px 6px; border-radius: 3px;
+      font-size: 9px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .4px; flex-shrink: 0; white-space: nowrap;
+    }
+    .b-pd { background: var(--blue-dim);              color: var(--blue); }
+    .b-pr { background: rgba(245,158,11,.14);         color: var(--amber); }
+    .b-cp { background: rgba(249,115,22,.14);         color: var(--orange); }
+    .b-ok { background: var(--green-dim);             color: var(--green); }
+    .b-er { background: var(--red-dim);               color: var(--red); }
+
+    .yt-lnk {
+      margin-left: auto; font-size: 10px; color: var(--red);
+      text-decoration: none; opacity: .55; transition: opacity .13s;
+    }
+    .yt-lnk:hover { opacity: 1; }
+
+    .vi-title {
+      font-size: 11.5px; font-weight: 600; color: var(--t1);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .vi-time { font-size: 10px; color: var(--t3); margin-top: 2px; }
+    .vi-err  { font-size: 10px; color: var(--red); margin-top: 2px;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Right panel footer buttons */
+    .rp-ft {
+      flex-shrink: 0;
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--b1);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .rp-btn {
+      width: 100%; padding: 8px; border-radius: var(--r2);
+      font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      transition: background .13s, box-shadow .13s, opacity .13s;
+    }
+    .rp-btn:disabled { opacity: .35; cursor: not-allowed; }
+    .rp-primary { background: var(--red); color: #fff; border: none; }
+    .rp-primary:not(:disabled):hover { background: var(--red-h); box-shadow: 0 3px 14px var(--red-glow); }
+    .rp-ghost { background: transparent; border: 1px solid var(--b2); color: var(--t2); }
+    .rp-ghost:not(:disabled):hover { border-color: var(--b3); color: var(--t1); }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 20px; right: 20px;
+      padding: 11px 15px; border-radius: var(--r);
+      font-size: 12.5px; max-width: 300px; line-height: 1.5;
+      white-space: pre-line; display: none; z-index: 999;
+      box-shadow: 0 12px 32px rgba(0,0,0,.5);
+      animation: tIn .2s ease;
+    }
+    @keyframes tIn { from{opacity:0;transform:translateY(6px)} to{opacity:1} }
+    .toast.success { background: #071a0e; border: 1px solid #14532d; color: #4ade80; }
+    .toast.error   { background: #1a0707; border: 1px solid #7f1d1d; color: #f87171; }
+    .toast.info    { background: #070f1a; border: 1px solid #1e3a8a; color: #60a5fa; }
+
+    /* Spinner */
+    .spin {
+      width: 12px; height: 12px;
+      border: 2px solid rgba(255,255,255,.3); border-top-color: #fff;
+      border-radius: 50%; animation: rot .5s linear infinite; flex-shrink: 0;
+    }
+    @keyframes rot { to{transform:rotate(360deg)} }
+
+    .ph { color: var(--t3); font-size: 12px; }
+
+    /* コメント待ちアラート */
+    .cp-alert {
+      flex-shrink: 0;
+      margin-bottom: 8px;
+      padding: 7px 10px;
+      background: rgba(249,115,22,.1);
+      border: 1px solid rgba(249,115,22,.3);
+      border-radius: var(--r2);
+      font-size: 11px; font-weight: 700;
+      color: var(--orange);
+      display: none;
+    }
+    /* コメント待ちアイテムの左ボーダー強調 */
+    .vi.vi-cp { border-left: 2px solid var(--orange); }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header class="hd">
+    <div class="hd-logo">
+      <svg width="14" height="11" viewBox="0 0 14 11" fill="white">
+        <path d="M13.7 1.7A1.75 1.75 0 0 0 12.47.47C11.37.14 7 .14 7 .14S2.63.14 1.53.47A1.75 1.75 0 0 0 .3 1.7C0 2.8 0 5.5 0 5.5s0 2.7.3 3.8a1.75 1.75 0 0 0 1.23 1.23C2.63 10.86 7 10.86 7 10.86s4.37 0 5.47-.33a1.75 1.75 0 0 0 1.23-1.23C14 8.2 14 5.5 14 5.5s0-2.7-.3-3.8zM5.6 7.86V3.14L9.27 5.5 5.6 7.86z"/>
+      </svg>
+    </div>
+    <span class="hd-title">Shorts Uploader</span>
+    <div class="hd-sep"></div>
+    <span class="hd-sub">ローカル管理</span>
+    <div class="hd-right">
+      <div class="pill"><div class="pulse"></div>稼働中</div>
+    </div>
+  </header>
+
+  <!-- 3-column body -->
+  <div class="body">
+
+    <!-- ══ LEFT SIDEBAR ══ -->
+    <aside class="sidebar">
+
+      <!-- Channel -->
+      <div style="flex-shrink:0">
+        <div class="sec-lbl">チャンネル</div>
+        <div class="ch-list" id="channels"><span class="ph">読み込み中…</span></div>
+      </div>
+
+      <!-- Video drop -->
+      <div class="sb-video">
+        <div class="sec-lbl">動画ファイル (MP4)</div>
+        <div class="dz" id="video-drop"
+             onclick="document.getElementById('video-input').click()">
+          <div class="dz-icon">🎬</div>
+          <div class="dz-label">ここにドロップ</div>
+          <span class="dz-link"
+                onclick="event.stopPropagation();document.getElementById('video-input').click()">
+            クリックして選択
+          </span>
+          <div class="dz-file" id="video-name"></div>
+        </div>
+        <input type="file" id="video-input" accept="video/mp4,.mp4" hidden>
+      </div>
+
+      <!-- Queue -->
+      <div style="flex-shrink:0">
+        <div class="sec-lbl">キュー状態</div>
+        <div id="queue-content"><span class="ph">チャンネルを選択</span></div>
+      </div>
+
+    </aside>
+
+    <!-- ══ MAIN PANEL ══ -->
+    <main class="main">
+
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-form" onclick="switchMode('form')">フォーム入力</button>
+        <button class="tab-btn"        id="tab-json" onclick="switchMode('json')">JSON ファイル</button>
+      </div>
+
+      <!-- Form mode -->
+      <div id="mode-form">
+
+        <div class="field">
+          <label class="fl">タイトル <span class="req">*</span></label>
+          <input type="text" id="title" maxlength="100"
+                 placeholder="動画タイトル（100文字以内）"
+                 oninput="upCount(this,'tc',100)">
+          <div class="char-h" id="tc">0 / 100</div>
+        </div>
+
+        <div class="field">
+          <label class="fl">説明文</label>
+          <textarea id="description" rows="2" maxlength="5000"
+                    placeholder="#shorts は自動付与されます"
+                    oninput="upCount(this,'dc',5000)"></textarea>
+          <div class="char-h" id="dc">0 / 5000</div>
+        </div>
+
+        <div class="row2">
+          <div class="field">
+            <label class="fl">タグ</label>
+            <input type="text" id="tags" placeholder="カンマ区切り　例: vlog, 日常">
+          </div>
+          <div class="field">
+            <label class="fl">公開予定日時 <span class="req">*</span>
+              <span style="font-size:10px;color:var(--t3);font-weight:400">（JST）</span>
+            </label>
+            <input type="datetime-local" id="publish-at">
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="trow">
+            <label class="tog">
+              <input type="checkbox" id="comment-enabled" checked onchange="toggleCmt()">
+              <div class="t-trk"><div class="t-th"></div></div>
+            </label>
+            <span class="tog-lbl"
+                  onclick="document.getElementById('comment-enabled').click()">
+              固定コメントを自動投稿する
+            </span>
+          </div>
+          <textarea id="comment-text" rows="2"
+                    placeholder="公開後に自動投稿するコメントを入力"></textarea>
+        </div>
+
+      </div>
+
+      <!-- JSON mode -->
+      <div id="mode-json">
+        <div class="jdz" id="json-drop"
+             onclick="document.getElementById('json-input').click()">
+          <div style="font-size:26px;line-height:1">📄</div>
+          <div class="dz-label">upload_config.json をここにドロップ</div>
+          <span class="dz-link"
+                onclick="event.stopPropagation();document.getElementById('json-input').click()">
+            クリックして選択
+          </span>
+          <div class="dz-file" id="json-name"></div>
+        </div>
+        <input type="file" id="json-input" accept=".json,application/json" hidden>
+        <div class="field" style="margin-top:10px;flex-shrink:0">
+          <label class="fl">
+            公開日時を上書き
+            <span style="font-size:10px;color:var(--t3);font-weight:400">（任意・JST）</span>
+          </label>
+          <input type="datetime-local" id="json-publish-at">
+          <div style="font-size:10px;color:var(--t3);margin-top:3px">
+            入力した場合、JSON の publish_at より優先されます
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="actions">
+        <button class="btn btn-ghost"   id="btn-reg" onclick="submitForm(false)">登録</button>
+        <button class="btn btn-primary" id="btn-run" onclick="submitForm(true)">
+          登録して今すぐ実行
+        </button>
+      </div>
+
+    </main>
+
+    <!-- ══ RIGHT PANEL ══ -->
+    <aside class="right-panel">
+
+      <div class="rp-hd">
+        <div class="sec-lbl">動画一覧</div>
+        <button class="ic-btn" onclick="loadDetails()" title="更新">↻</button>
+      </div>
+
+      <!-- コメント待ち件数アラート（1件以上あるときだけ表示） -->
+      <div class="cp-alert" id="cp-alert"></div>
+
+      <div class="vlist" id="video-list">
+        <span class="ph">チャンネルを選択してください</span>
+      </div>
+
+      <div class="rp-ft">
+        <button class="rp-btn rp-primary" id="btn-run-inbox" onclick="runInbox()">
+          パイプライン実行
+        </button>
+        <button class="rp-btn rp-ghost" id="btn-comment-only" onclick="runCommentOnly()">
+          コメント投稿のみ実行
+        </button>
+      </div>
+
+    </aside>
+
+  </div><!-- /.body -->
+</div><!-- /.app -->
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let selCh = null, vidFile = null, jsnFile = null, mode = 'form', pollT = null;
+
+  /* ── init ── */
+  async function init() {
+    try {
+      const { channels } = await fetch('/api/channels').then(r => r.json());
+      const el = document.getElementById('channels');
+      if (!channels.length) { el.innerHTML = '<span class="ph">チャンネルなし</span>'; return; }
+      el.innerHTML = channels.map(ch =>
+        `<button class="ch-btn" onclick="selChan('${ch}',this)">
+           <div class="ch-av">${ch[0].toUpperCase()}</div>
+           <span class="ch-name">${ch}</span>
+         </button>`
+      ).join('');
+    } catch { document.getElementById('channels').innerHTML = '<span class="ph">読み込み失敗</span>'; }
+  }
+
+  function selChan(name, btn) {
+    selCh = name;
+    document.querySelectorAll('.ch-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    refreshQueue();
+    loadDetails();
+  }
+
+  function switchMode(m) {
+    mode = m;
+    document.getElementById('mode-form').style.display = m === 'form' ? 'flex' : 'none';
+    document.getElementById('mode-json').style.display = m === 'json' ? 'flex' : 'none';
+    document.getElementById('tab-form').classList.toggle('active', m === 'form');
+    document.getElementById('tab-json').classList.toggle('active', m === 'json');
+  }
+
+  /* ── video drop ── */
+  const vd = document.getElementById('video-drop');
+  vd.addEventListener('dragover',  e => { e.preventDefault(); vd.classList.add('drag-over'); });
+  vd.addEventListener('dragleave', () => vd.classList.remove('drag-over'));
+  vd.addEventListener('drop', e => {
+    e.preventDefault(); vd.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) setVid(e.dataTransfer.files[0]);
+  });
+  document.getElementById('video-input').onchange = e => { if (e.target.files[0]) setVid(e.target.files[0]); };
+  function setVid(f) {
+    vidFile = f; vd.classList.add('ready');
+    document.getElementById('video-name').textContent = `✓ ${f.name}  (${sz(f.size)})`;
+  }
+
+  /* ── json drop ── */
+  const jd = document.getElementById('json-drop');
+  jd.addEventListener('dragover',  e => { e.preventDefault(); jd.classList.add('drag-over'); });
+  jd.addEventListener('dragleave', () => jd.classList.remove('drag-over'));
+  jd.addEventListener('drop', e => {
+    e.preventDefault(); jd.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) setJson(e.dataTransfer.files[0]);
+  });
+  document.getElementById('json-input').onchange = e => { if (e.target.files[0]) setJson(e.target.files[0]); };
+  function setJson(f) {
+    jsnFile = f; jd.classList.add('ready');
+    document.getElementById('json-name').textContent = `✓ ${f.name}`;
+  }
+
+  /* ── helpers ── */
+  function upCount(el, id, max) {
+    const n = el.value.length, d = document.getElementById(id);
+    d.textContent = `${n} / ${max}`; d.classList.toggle('warn', n > max * .9);
+  }
+  function toggleCmt() {
+    document.getElementById('comment-text').disabled =
+      !document.getElementById('comment-enabled').checked;
+  }
+
+  /* ── submit ── */
+  async function submitForm(runNow) {
+    if (!selCh)               { toast('チャンネルを選択してください', 'error'); return; }
+    if (!vidFile)             { toast('動画ファイルを選択してください', 'error'); return; }
+    if (mode === 'json' && !jsnFile) { toast('upload_config.json を選択してください', 'error'); return; }
+    if (mode === 'form') {
+      if (!document.getElementById('title').value.trim()) { toast('タイトルを入力してください', 'error'); return; }
+      if (!document.getElementById('publish-at').value)   { toast('公開予定日時を入力してください', 'error'); return; }
+    }
+
+    const fd = new FormData();
+    fd.append('channel', selCh);
+    fd.append('video', vidFile);
+    fd.append('run_now', String(runNow));
+
+    if (mode === 'json') {
+      fd.append('config_json', jsnFile);
+      const guiPubAt = document.getElementById('json-publish-at').value;
+      if (guiPubAt) fd.append('publish_at', guiPubAt);
+    } else {
+      fd.append('title',           document.getElementById('title').value.trim());
+      fd.append('description',     document.getElementById('description').value);
+      fd.append('tags',            document.getElementById('tags').value);
+      fd.append('publish_at',      document.getElementById('publish-at').value);
+      fd.append('comment_enabled', String(document.getElementById('comment-enabled').checked));
+      fd.append('comment_text',    document.getElementById('comment-text').value);
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/register', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) { toast(data.detail || 'エラーが発生しました', 'error'); }
+      else {
+        toast(runNow ? `実行を開始しました ✓\n${data.folder}` : `登録しました ✓\n${data.folder}`, 'success');
+        if (runNow) startPoll();
+        refreshQueue(); loadDetails();
+        resetForm();
+      }
+    } catch (e) { toast('通信エラー: ' + e.message, 'error'); }
+    finally { setLoading(false); }
+  }
+
+  /* ── フォームリセット ── */
+  function resetForm() {
+    // テキスト入力をクリア
+    document.getElementById('title').value = '';
+    document.getElementById('description').value = '';
+    document.getElementById('tags').value = '';
+    document.getElementById('publish-at').value = '';
+    document.getElementById('comment-text').value = '';
+
+    // トグルとコメント欄を初期状態に戻す
+    document.getElementById('comment-enabled').checked = true;
+    document.getElementById('comment-text').disabled = false;
+
+    // 文字数カウントをリセット
+    upCount(document.getElementById('title'), 'tc', 100);
+    upCount(document.getElementById('description'), 'dc', 5000);
+
+    // 動画ドロップゾーンをリセット
+    vidFile = null;
+    vd.classList.remove('ready', 'drag-over');
+    document.getElementById('video-name').textContent = '';
+    document.getElementById('video-input').value = '';
+
+    // JSON ドロップゾーンをリセット
+    jsnFile = null;
+    jd.classList.remove('ready', 'drag-over');
+    document.getElementById('json-name').textContent = '';
+    document.getElementById('json-input').value = '';
+    document.getElementById('json-publish-at').value = '';
+
+    // フォームモードに戻す
+    switchMode('form');
+  }
+
+  /* ── run buttons ── */
+  async function runInbox() {
+    if (!selCh) { toast('チャンネルを選択してください', 'error'); return; }
+    await doRun(false, 'btn-run-inbox', 'パイプラインを実行中です');
+  }
+  async function runCommentOnly() {
+    if (!selCh) { toast('チャンネルを選択してください', 'error'); return; }
+    await doRun(true, 'btn-comment-only', 'コメント投稿を実行中です');
+  }
+  async function doRun(commentOnly, btnId, msg) {
+    const btn = document.getElementById(btnId);
+    btn.disabled = true;
+    try {
+      const url = `/api/run/${selCh}${commentOnly ? '?comment_only=true' : ''}`;
+      const res = await fetch(url, { method: 'POST' });
+      if (res.ok) { toast(msg, 'info'); startPoll(); }
+      else { const d = await res.json(); toast(d.detail || 'エラー', 'error'); }
+    } catch (e) { toast('通信エラー: ' + e.message, 'error'); }
+    finally { btn.disabled = false; }
+  }
+
+  /* ── queue ── */
+  async function refreshQueue() {
+    if (!selCh) return;
+    try {
+      const d = await fetch(`/api/queue/${selCh}`).then(r => r.json());
+      document.getElementById('queue-content').innerHTML = `
+        <div class="q-grid">
+          <div class="q-card q-inbox"><div class="q-num">${d.inbox}</div><div class="q-lbl">待機</div></div>
+          <div class="q-card q-proc"><div class="q-num">${d.processing}</div><div class="q-lbl">処理中</div></div>
+          <div class="q-card q-done"><div class="q-num">${d.completed}</div><div class="q-lbl">完了</div></div>
+          <div class="q-card q-fail"><div class="q-num">${d.failed}</div><div class="q-lbl">失敗</div></div>
+        </div>`;
+    } catch {}
+  }
+
+  /* ── video detail list ── */
+  async function loadDetails() {
+    if (!selCh) return;
+    const el = document.getElementById('video-list');
+    const cpAlert = document.getElementById('cp-alert');
+    try {
+      const res = await fetch(`/api/details/${selCh}`);
+      if (!res.ok) {
+        el.innerHTML = `<span class="ph">取得失敗 (${res.status})<br>サーバーを再起動してください</span>`;
+        return;
+      }
+      const items = (await res.json()).items || [];
+
+      // コメント待ちアラート
+      const cpCount = items.filter(it => it.status === 'comment_pending').length;
+      cpAlert.textContent = `⚠ コメント未投稿  ${cpCount}件`;
+      cpAlert.style.display = cpCount > 0 ? '' : 'none';
+
+      if (!items.length) {
+        el.innerHTML = '<span class="ph" style="padding:10px 0 0">動画なし</span>'; return;
+      }
+      el.innerHTML = items.map(it => {
+        const b = bdg(it.status);
+        const yt = it.youtube_video_id
+          ? `<a class="yt-lnk" href="https://youtu.be/${it.youtube_video_id}" target="_blank">▶ YT</a>`
+          : '';
+        const errLine = it.error
+          ? `<div class="vi-err" title="${esc(it.error)}">⚠ ${esc(it.error)}</div>` : '';
+        const cpCls = it.status === 'comment_pending' ? ' vi-cp' : '';
+        return `<div class="vi${cpCls}">
+          <div class="vi-top"><span class="bdg ${b.c}">${b.l}</span>${yt}</div>
+          <div class="vi-title" title="${esc(it.title)}">${esc(it.title)}</div>
+          <div class="vi-time">${fmtDate(it.publish_at)}</div>
+          ${errLine}
+        </div>`;
+      }).join('');
+    } catch (e) {
+      el.innerHTML = `<span class="ph">取得失敗<br><span style="font-size:10px">${esc(String(e))}</span></span>`;
+    }
+  }
+
+  /* ── badge map ── */
+  function bdg(s) {
+    return ({
+      pending:         { c: 'b-pd', l: '待機中' },
+      processing:      { c: 'b-pr', l: '処理中' },
+      comment_pending: { c: 'b-cp', l: 'コメント待ち' },
+      completed:       { c: 'b-ok', l: '完了' },
+      failed:          { c: 'b-er', l: '失敗' },
+    })[s] || { c: 'b-pd', l: s };
+  }
+
+  /* ── utils ── */
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d)) return iso;
+    return d.toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function esc(s) {
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function sz(b) {
+    return b >= 1048576 ? (b/1048576).toFixed(1)+' MB' : (b/1024).toFixed(1)+' KB';
+  }
+  function startPoll() {
+    if (pollT) clearInterval(pollT);
+    let n = 0;
+    pollT = setInterval(() => { refreshQueue(); loadDetails(); if (++n >= 12) clearInterval(pollT); }, 5000);
+  }
+  function setLoading(on) {
+    const r = document.getElementById('btn-reg'), x = document.getElementById('btn-run');
+    r.disabled = x.disabled = on;
+    r.innerHTML = on ? '<div class="spin"></div>登録中…'  : '登録';
+    x.innerHTML = on ? '<div class="spin"></div>処理中…' : '登録して今すぐ実行';
+  }
+  function toast(msg, type) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.className = `toast ${type}`; el.style.display = 'block';
+    clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 5500);
+  }
+
+  init();
+</script>
+</body>
+</html>
