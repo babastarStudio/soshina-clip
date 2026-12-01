@@ -10,4 +10,5 @@ yt-dlp -U
 where py >nul 2>nul && (py -3 pc_fetch.py) || (python pc_fetch.py)
 echo.
 echo 終わりました。この画面は閉じてかまいません。
+echo ※ パソコン版ドライブのアップロードが終わるまで、PCは閉じないでください（数GBあると数十分かかります）
 pause

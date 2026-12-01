@@ -15,14 +15,37 @@
 import json, os, re, subprocess, sys, time
 
 BASE = None
+LOG_PATH = None
+
+
+def log(msg):
+    """画面に出し、ドライブの soshina-clip/fetch_log.txt にも残す（クラウドの Claude が読む）"""
+    print(msg)
+    if LOG_PATH:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(f"[{time.strftime('%Y-%m-%d %H:%M')}] {msg}\n")
 COMMENT_ARGS = ["--get-comments", "--extractor-args", "youtube:max_comments=300,all,0,0;comment_sort=top"]
 TS = re.compile(r"(?<!\d)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?!\d)")
 
 
 def fetch_info(url, d, common):
     """info.json（heatmap 含む）と comments.json（上位コメント）を書く。heatmap の有無を返す"""
-    info = json.loads(subprocess.run(common + ["-J", "--skip-download", *COMMENT_ARGS, url],
-                                     capture_output=True, text=True, check=True).stdout)
+    # まず動画情報だけ（ここが失敗したらその動画は取れない）
+    r = subprocess.run(common + ["-J", "--skip-download", url], capture_output=True, text=True)
+    if r.returncode != 0:
+        log(f"NG 情報の取得: {url}\n{r.stderr.strip()[-800:]}")
+        raise subprocess.CalledProcessError(r.returncode, "yt-dlp -J")
+    info = json.loads(r.stdout)
+    # 上位コメントは別に取る。失敗・時間切れでも動画のダウンロードは続ける
+    try:
+        rc = subprocess.run(common + ["-J", "--skip-download", *COMMENT_ARGS, url],
+                            capture_output=True, text=True, timeout=600)
+        if rc.returncode == 0:
+            info["comments"] = json.loads(rc.stdout).get("comments") or []
+        else:
+            log(f"注意 コメントを取れませんでした（動画は続けて取得）: {url}\n{rc.stderr.strip()[-400:]}")
+    except subprocess.TimeoutExpired:
+        log(f"注意 コメントの取得が10分を超えたので飛ばしました: {url}")
     vid = info["id"]
     d = d or os.path.join(BASE, vid)
     os.makedirs(d, exist_ok=True)
@@ -45,19 +68,24 @@ def fetch_info(url, d, common):
     cs.sort(key=lambda c: -c["likes"])
     json.dump(cs[:300], open(os.path.join(d, "comments.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     hm = bool(info.get("heatmap"))
-    print(f"  info: heatmap {'あり' if hm else 'なし'} / コメント {len(cs)} 件 / 時刻つき {sum(1 for c in cs if c['stamps'])} 件")
+    log(f"  info {vid}: heatmap {'あり' if hm else 'なし'} / コメント {len(cs)} 件 / 時刻つき {sum(1 for c in cs if c['stamps'])} 件")
     return vid, d, hm
 
 
 def run(url, base):
     common = ["yt-dlp", "--no-playlist", "--remote-components", "ejs:github"]
     vid, d, _ = fetch_info(url, None, common)
-    subprocess.run(common + [
+    r = subprocess.run(common + [
         "-f", "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720]/b",
         "--merge-output-format", "mp4",
         "--write-subs", "--write-auto-subs", "--sub-langs", "ja,ja-orig", "--sub-format", "vtt",
-        "-o", os.path.join(d, "video.%(ext)s"), url], check=True)
-    print(f"OK: {vid}")
+        "-o", os.path.join(d, "video.%(ext)s"), url], capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.exists(os.path.join(d, "video.mp4")):
+        log(f"NG 動画のダウンロード: {vid}\n{r.stderr.strip()[-800:]}")
+        raise subprocess.CalledProcessError(r.returncode or 1, "yt-dlp download")
+    mb = os.path.getsize(os.path.join(d, "video.mp4")) / 1e6
+    title = json.load(open(os.path.join(d, "info.json"), encoding="utf-8")).get("title")
+    log(f"OK: {vid} {title}（{mb:.0f} MB）")
 
 
 def refresh_info(url, d):
@@ -85,6 +113,12 @@ if __name__ == "__main__":
     if args[:1] == ["--dest"] and len(args) >= 2:
         base, args = args[1], args[2:]
     BASE = base
+    LOG_PATH = os.path.join(os.path.dirname(os.path.abspath(base)), "fetch_log.txt")
+    try:
+        ver = subprocess.run(["yt-dlp", "--version"], capture_output=True, text=True).stdout.strip()
+    except FileNotFoundError:
+        ver = ""
+    log(f"=== 開始（yt-dlp {ver or '見つからない'}、保存先 {base}）")
     if not args:
         lst = os.path.join(os.path.dirname(os.path.abspath(base)), "fetch_list.txt")
         if not os.path.exists(lst):
@@ -108,12 +142,13 @@ if __name__ == "__main__":
                     try:
                         refresh_info(line, vd)
                     except (subprocess.CalledProcessError, FileNotFoundError) as e:
-                        print(f"NG: {line} ({e})")
+                        log(f"NG: {line} ({e})")
                 continue
             args.append(line)
-        print(f"fetch_list.txt から {len(args)} 本を取得します")
+        log(f"fetch_list.txt から {len(args)} 本を取得します")
     for u in args:
         try:
             run(u, base)
         except (subprocess.CalledProcessError, FileNotFoundError) as e:
-            print(f"NG: {u} ({e})")
+            log(f"NG: {u} ({e})")
+    log("=== 終了。パソコン版ドライブのアップロードが終わるまで（右下のドライブのアイコンで確認）PCを閉じないでください")
