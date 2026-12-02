@@ -236,10 +236,26 @@ function oauthService_() {
     .setParam('prompt', 'consent');
 }
 
-/** ブランドアカウントで使う時：実行してログに出たURLを開き、@soshinagachi を選んで許可する */
+/**
+ * 別のGoogleアカウント（またはブランドアカウント）のチャンネルに投稿する時に使う。
+ * 1回目：ログの「リダイレクトURI」を Google Cloud の OAuth クライアントに登録する
+ * 2回目（CLIENT_ID / CLIENT_SECRET を入れた後）：ログのURLを開き、YouTube 側のアカウントでログインしてチャンネルを選ぶ
+ */
 function showAuthUrl() {
-  Logger.log('このURLを開いて、投稿先のチャンネルを選んで許可してください:\n' + oauthService_().getAuthorizationUrl());
-  Logger.log('承認済みのリダイレクトURIに登録するURL: ' + OAuth2.getRedirectUri());
+  Logger.log('① Google Cloud の「承認済みのリダイレクト URI」に登録するURL:\n' + OAuth2.getRedirectUri());
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('CLIENT_ID') || !p.getProperty('CLIENT_SECRET')) {
+    Logger.log('② スクリプト プロパティに CLIENT_ID と CLIENT_SECRET を入れてから、もう一度 showAuthUrl を実行してください');
+    return;
+  }
+  Logger.log('② このURLを開き、YouTube チャンネルのある Google アカウントでログインして、チャンネルを選んで許可:\n' +
+             oauthService_().getAuthorizationUrl());
+}
+
+/** やり直したい時：保存されている YouTube 側のログインを消す */
+function resetAuth() {
+  oauthService_().reset();
+  Logger.log('YouTube 側のログインを消しました。showAuthUrl からやり直してください');
 }
 
 function authCallback(request) {
