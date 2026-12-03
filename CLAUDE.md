@@ -110,6 +110,9 @@
 - **週1回の振り返り**（定期タスク「粗品切り抜き 週次振り返り」、金曜夜）：最新の stats を読み
   `python3 bin/weekly_review.py stats_*.json --out docs/weekly/<日付>.md` → 学んだことを CLAUDE.md と docs に反映 →
   他の切り抜きチャンネルの新しい伸びた動画を調べる → 翌週の fetch_list.txt を作る → ユーザーに短く報告
+  - 定期タスク ID: trig_01UoKj2itQJApFq7r7EFeKjy（毎週金曜 20:17 JST、新しいセッションで動く）。Google Drive コネクタは付いていない。
+    数字は soshina-clip/stats_latest.json（ID 1h6xSRhtFBA9WdtBGbCMdwlmf8WZeiR-c、リンク共有・Apps Script が毎朝上書き）を curl で読む。
+    翌週の素材は docs/next_fetch_list.txt に書く → 次の対話セッションでドライブの fetch_list.txt に反映する
 - 判断はラベル別・型別（尺別・画面別・ヘッダーの型別）に比較する。3本未満のグループは結論にしない
 - コメントは「何が刺さったか」「何が不満か」を読む。伸びた投稿のタイトル・場面の型を手本の一覧に足していく
 - チャンネルの数字が少ないうちは、他の伸びている切り抜き（docs/review_2026-12.md）の傾向も参考にする

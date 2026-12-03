@@ -33,6 +33,8 @@ const FOLDERS = {
   test: '1mBg4HUUtQU5mJuQ6P2FQI9wnqcUtlOyJ',   // testUpload() 用（自動実行は見ない）
   stats: '1UukWpBsnlkuneYfKbhAWMqMwdUxS_PMB',  // collectStats() が毎日の数字を書き出す
 };
+// 同じ中身を、リンク共有の soshina-clip/stats_latest.json にも上書きする（ID が変わらないので、クラウドの定期タスクが直接読める）
+const STATS_LATEST_FILE = '1h6xSRhtFBA9WdtBGbCMdwlmf8WZeiR-c';
 const MAX_UPLOADS_PER_RUN = 2;          // 1回の実行は6分まで。動画2本なら余裕がある（APIの上限も1日6本ほど）
 const MIN_LEAD_MINUTES = 30;            // 公開まで30分を切った投稿はアップロードしない（最終確認の時間を残す）
 const GIVE_UP_HOURS_AFTER_PUBLISH = 48; // 公開予定から48時間たっても公開にならなければ失敗扱い
@@ -256,6 +258,7 @@ function collectStats() {
   const old = findFile_(folder, name);
   const text = JSON.stringify(out, null, 1);
   if (old) old.setContent(text); else folder.createFile(name, text, 'application/json');
+  try { DriveApp.getFileById(STATS_LATEST_FILE).setContent(text); } catch (e) { Logger.log('stats_latest.json を更新できません: ' + e.message); }
   Logger.log(`数字を書き出しました: ${name}（動画 ${out.videos.length} 本、登録者 ${out.channel.subscribers}）`);
 }
 
