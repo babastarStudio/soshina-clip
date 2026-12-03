@@ -68,7 +68,7 @@ def split_header(text, split=None):
     return text[:cut], text[cut:]
 
 
-def overlay_png(path, header, source_title, split, label, context="", vid_bottom=1268, cta=""):
+def overlay_png(path, header, source_title, split, label, context="", vid_bottom=1268, cta="", header_box=False):
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     tag, ft = label, font("bold", 34)
@@ -86,6 +86,9 @@ def overlay_png(path, header, source_title, split, label, context="", vid_bottom
         im.alpha_composite(ic, (int(x0 + tw + 24 + gap), int(280 - ic.height / 2)))
     l1, l2 = split_header(header, split)
     fh = font("black", 84)
+    if header_box:
+        top = 350 if l1 else 405
+        d.rounded_rectangle([40, top, W - 40, 575], radius=28, fill=(0, 0, 0, 215))
     for line in (l1, l2):
         if d.textlength(line, font=fh) > 1000:
             raise SystemExit(f"ヘッダーの1行が長すぎます: {line}（10文字目安）")
@@ -163,6 +166,8 @@ def main():
     ap.add_argument("--wide", action="store_true", help="横長(1920x1080)で書き出す。1分以上3分未満の動画用")
     ap.add_argument("--max-mb", type=float, default=float(CFG.get("UPLOAD_MAX_MB", 9.5)),
                     help="これを超えたら2パスで収める（クラウド→ドライブのアップロード上限10MBのため）")
+    ap.add_argument("--bg", choices=["black", "blur"], default=CFG.get("BG_STYLE", "black"), help="背景：黒／動画をぼかしたもの")
+    ap.add_argument("--header-box", action="store_true", default=CFG.get("HEADER_BOX", "") == "1", help="ヘッダーの後ろに黒い帯")
     ap.add_argument("--still", type=float, help="この秒（切り出し後）の1枚だけPNGで書き出す（見本用）")
     a = ap.parse_args()
 
@@ -173,7 +178,7 @@ def main():
     if a.wide:
         overlay_wide_png(ov, a.header, a.source_title, a.label)
     else:
-        overlay_png(ov, a.header, a.source_title, a.split, a.label, a.context, vid_y + vh, a.cta)
+        overlay_png(ov, a.header, a.source_title, a.split, a.label, a.context, vid_y + vh, a.cta, a.header_box)
     subs = json.load(open(a.subs, encoding="utf-8")) if a.subs else []
 
     sp = a.speed
@@ -196,8 +201,15 @@ def main():
         scale, pad = "scale=1600:900", "pad=1920:1080:160:116:black"
     else:
         pad = f"pad=1080:1920:0:{vid_y}:black"
-    fc += [f"{vin}setpts=PTS/{sp},{scale},{pad},setsar=1[bg]",
-          "[bg][1:v]overlay=0:0[v0]"]
+    if a.bg == "blur" and not a.wide:   # 背景に同じ動画を拡大・ぼかし・暗くして敷く
+        fc += [f"{vin}setpts=PTS/{sp},split[fgsrc][bgsrc]",
+               "[bgsrc]scale=-2:1920,crop=1080:1920,boxblur=30:3,eq=brightness=-0.32:saturation=0.8[bgb]",
+               f"[fgsrc]{scale}[fg]",
+               f"[bgb][fg]overlay=0:{vid_y},setsar=1[bg]",
+               "[bg][1:v]overlay=0:0[v0]"]
+    else:
+        fc += [f"{vin}setpts=PTS/{sp},{scale},{pad},setsar=1[bg]",
+               "[bg][1:v]overlay=0:0[v0]"]
     last = "v0"
     for i, s in enumerate(subs):
         p = os.path.join(tmp, f"s{i}.png"); sub_png(p, s["t"])
