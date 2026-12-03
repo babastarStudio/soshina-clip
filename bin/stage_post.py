@@ -31,10 +31,14 @@ def main():
     ap.add_argument("--channel", default="粗品 Official Channel")
     ap.add_argument("--source-url", required=True)
     ap.add_argument("--no-comment", action="store_true")
+    ap.add_argument("--people", default="", help="登場人物（カンマ区切り）。ハッシュタグとタグに足す 例: 太客,シモタ")
+    ap.add_argument("--no-suffix", action="store_true", help="YouTubeタイトル末尾の【粗品切り抜き】を付けない（比較用）")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "out", "stage"))
     a = ap.parse_args()
 
-    if len(a.title) > 100:
+    people = [x.strip().lstrip("#") for x in a.people.split(",") if x.strip()]
+    yt_title = a.title if a.no_suffix else f"{a.title}【粗品切り抜き】"
+    if len(yt_title) > 100:
         sys.exit("タイトルが100文字を超えています")
     t = datetime.fromisoformat(a.publish_at)
     if t.tzinfo is None:
@@ -51,9 +55,9 @@ def main():
         parts.append({"name": name, "sha256": hashlib.sha256(chunk).hexdigest()})
 
     cfg = {
-        "title": a.title,
-        "description": f"{a.title}\n\n「{a.source_title}」より\n\n" + " ".join(HASHTAGS),
-        "tags": ["粗品", "霜降り明星", "粗品切り抜き", "切り抜き"],
+        "title": yt_title,
+        "description": f"{a.title}\n\n「{a.source_title}」より\n\n" + " ".join(HASHTAGS + [f"#{p}" for p in people]),
+        "tags": ["粗品", "霜降り明星", "粗品切り抜き", "切り抜き"] + people,
         "publish_at": a.publish_at,
         "comment": {"enabled": not a.no_comment,
                     "text": f"出典：{a.channel}「{a.source_title}」\n{a.source_url}"},
