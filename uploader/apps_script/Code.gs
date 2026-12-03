@@ -31,6 +31,7 @@ const FOLDERS = {
   completed: '1_2H7tMDHPXCaFq2izY_SvaXQkjqlnVMp',
   failed: '1xoGvq6cbRrS9FJoECEkiDVKmXzltcLZc',
   test: '1mBg4HUUtQU5mJuQ6P2FQI9wnqcUtlOyJ',   // testUpload() 用（自動実行は見ない）
+  stats: '1UukWpBsnlkuneYfKbhAWMqMwdUxS_PMB',  // collectStats() が毎日の数字を書き出す
 };
 const MAX_UPLOADS_PER_RUN = 2;          // 1回の実行は6分まで。動画2本なら余裕がある（APIの上限も1日6本ほど）
 const MIN_LEAD_MINUTES = 30;            // 公開まで30分を切った投稿はアップロードしない（最終確認の時間を残す）
@@ -43,9 +44,10 @@ const CATEGORY_ID = '24';               // エンタメ
 function setup() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger('collectStats').timeBased().everyDays(1).atHour(6).create(); // 毎朝6時台に数字を集める
   Object.keys(FOLDERS).forEach(k => DriveApp.getFolderById(FOLDERS[k]).getName()); // 権限とIDの確認
   getToken_(); // ログインできるか確認
-  Logger.log('OK: 15分ごとの自動実行を登録しました');
+  Logger.log('OK: 15分ごとの自動実行と、毎朝の数字集めを登録しました');
 }
 
 /** 15分ごとに動く本体 */
@@ -200,6 +202,63 @@ function processComments_() {
   }
 }
 
+// ───────────────────────── 数字とコメントを集める（毎朝） ─────────────────────────
+
+/**
+ * チャンネルの全動画の再生数・高評価・コメント数、アナリティクス（平均視聴率・登録者増など）、
+ * 直近14日に公開した動画の上位コメントを、ドライブの stats/stats_YYYY-MM-DD.json に書き出す。
+ * クラウドの Claude がこれを読んで振り返りに使う。
+ */
+function collectStats() {
+  const out = { collected_at: new Date().toISOString(), channel: null, videos: [], analytics: null, comments: {}, errors: [] };
+  const ch = api_('get', 'https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails&mine=true');
+  const c = (ch.items || [])[0];
+  if (!c) throw new Error('チャンネルが見つかりません');
+  out.channel = { id: c.id, title: c.snippet.title, subscribers: +c.statistics.subscriberCount,
+                  views: +c.statistics.viewCount, videos: +c.statistics.videoCount };
+  // 全動画（最大500本）
+  const ids = [];
+  let token = '';
+  do {
+    const r = api_('get', 'https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=' +
+      c.contentDetails.relatedPlaylists.uploads + (token ? '&pageToken=' + token : ''));
+    (r.items || []).forEach(it => ids.push(it.contentDetails.videoId));
+    token = r.nextPageToken || '';
+  } while (token && ids.length < 500);
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = api_('get', 'https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails,status&id=' + ids.slice(i, i + 50).join(','));
+    (r.items || []).forEach(v => out.videos.push({
+      id: v.id, title: v.snippet.title, published_at: v.snippet.publishedAt, duration: v.contentDetails.duration,
+      privacy: v.status.privacyStatus, publish_at: v.status.publishAt || null,
+      views: +(v.statistics.viewCount || 0), likes: +(v.statistics.likeCount || 0), comments: +(v.statistics.commentCount || 0),
+    }));
+  }
+  // アナリティクス（動画ごと）。YouTube Analytics API が有効でないと失敗するので、失敗しても他は書き出す
+  try {
+    const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+    out.analytics = api_('get', 'https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE' +
+      '&startDate=2015-01-01&endDate=' + today + '&dimensions=video&sort=-views&maxResults=200' +
+      '&metrics=views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,likes,comments,shares');
+  } catch (e) { out.errors.push('analytics: ' + e.message); }
+  // 直近14日に公開した動画の上位コメント
+  const since = Date.now() - 14 * 24 * 3600 * 1000;
+  out.videos.filter(v => v.privacy === 'public' && new Date(v.published_at).getTime() > since).forEach(v => {
+    try {
+      const r = api_('get', 'https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&order=relevance&maxResults=20&textFormat=plainText&videoId=' + v.id);
+      out.comments[v.id] = (r.items || []).map(t => {
+        const s = t.snippet.topLevelComment.snippet;
+        return { text: s.textDisplay, likes: s.likeCount, at: s.publishedAt };
+      });
+    } catch (e) { out.errors.push(`comments ${v.id}: ${e.message}`); }
+  });
+  const name = 'stats_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd') + '.json';
+  const folder = DriveApp.getFolderById(FOLDERS.stats);
+  const old = findFile_(folder, name);
+  const text = JSON.stringify(out, null, 1);
+  if (old) old.setContent(text); else folder.createFile(name, text, 'application/json');
+  Logger.log(`数字を書き出しました: ${name}（動画 ${out.videos.length} 本、登録者 ${out.channel.subscribers}）`);
+}
+
 // ───────────────────────── YouTube API ─────────────────────────
 
 function api_(method, url, opts) {
@@ -231,7 +290,8 @@ function oauthService_() {
     .setClientSecret(p.getProperty('CLIENT_SECRET'))
     .setCallbackFunction('authCallback')
     .setPropertyStore(PropertiesService.getUserProperties())
-    .setScope('https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl')
+    .setScope('https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl ' +
+              'https://www.googleapis.com/auth/yt-analytics.readonly')
     .setParam('access_type', 'offline')
     .setParam('prompt', 'consent');
 }
