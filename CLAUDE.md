@@ -81,6 +81,8 @@
      - PCではドライブの soshina-clip/download.bat をダブルクリックするだけ（足りないツールを入れ、リストを読み、取得済みは飛ばす）
      - pc_fetch.py / download.bat を直したら、ドライブの soshina-clip にも上書きする（新しく置いて古い方をゴミ箱へ）
      - 実行結果はドライブの soshina-clip/fetch_log.txt に残る。届いていない時はまずこれを読む
+     - **download.bat は英数字だけ・改行は CRLF にする**（日本語や LF だと cmd.exe が行を読み違え「〜は認識されていません」が出る。2026-12-04）。
+       日本語のメッセージは pc_fetch.py 側で出す。.gitattributes で *.bat は -text
      - コメント取得の失敗では動画のダウンロードを止めない（2026-12-01、コメントと一緒に取る作りで全件NGになった疑い）
   2. 保存先をパソコン版Googleドライブの soshina-clip/sources にしておく（自動でクラウドへ渡る）
   3. 完成済みの動画があれば、保管用にPCの作業フォルダへ書き戻す
