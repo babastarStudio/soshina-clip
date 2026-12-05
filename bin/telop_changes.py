@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""元動画の焼き込みテロップ（赤字・白字）が切り替わる時刻を調べる
+"""元動画の焼き込みテロップ（赤字・緑字・白字）が切り替わる時刻を調べる
 
 使い方: python3 bin/telop_changes.py sources/<ID>/video.mp4 1000 1060
 """
@@ -13,7 +13,9 @@ def changes(src, t0, t1, fps=20, thresh=600):
                           "-vf", f"fps={fps},crop=iw:ih/3:0:ih*0.65,scale={w}:{h}", "-f", "rawvideo",
                           "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
     f = np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3).astype(int)
-    m = ((f[..., 0] > 170) & (f[..., 1] < 80) & (f[..., 2] < 80)) | (f.min(axis=3) > 225)
+    red = (f[..., 0] > 170) & (f[..., 1] < 80) & (f[..., 2] < 80)
+    green = (f[..., 1] > 170) & (f[..., 0] < 140) & (f[..., 2] < 140)   # 電蟹の太客のセリフは緑
+    m = red | green | (f.min(axis=3) > 225)
     out = []
     for i in range(1, len(m)):
         d = int((m[i] ^ m[i - 1]).sum())
