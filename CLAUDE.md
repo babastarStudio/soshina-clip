@@ -107,7 +107,12 @@
 2. タイトル（ヘッダー）：5案出す → **別のエージェント（Agent ツール、何も知らない状態）に**、場面の文字起こし・
    docs/reference_shorts_*.json の伸びたタイトル・このチャンネルで伸びたタイトルを渡して1つ選ばせ、AIっぽさを指摘させる
 3. **`python3 bin/check_post.py ...` を必ず通す**（NG があれば予約しない）
-4. stage_post.py → ドライブ inbox へ。logs/posts.csv に1行追記（layout / header_style / speed / variant / label を必ず書く）
+   - 始まり・終わりが言葉の途中でないかも見る（bin/boundary.py。終わりの候補は `--suggest` で、オチの後の笑い・拍手の切れ目を選ぶ）
+   - 終わりはテロップの切り替わりでなくてよい（言い切った直後なら途中でよい）。始まりはテロップの切り替わりの直後
+4. **見どころの確認**（2026-12-05 ユーザー指摘：「ただの」で切れていた）：書き出した動画を書き起こして読み、
+   - 見どころのセリフとその反応（笑い・拍手）まで言い切ってから終わっているか（最後の数秒を聞き直す）
+   - 見どころが分かるだけの前振り（誰が何をした話か）が入っているか。入らない時はヘッダーで補う
+5. stage_post.py → ドライブ inbox へ。logs/posts.csv に1行追記（layout / header_style / speed / variant / label を必ず書く）
 
 ## 分析と改善（忘れずに続ける）
 - Apps Script が毎朝 youtube/uploader/soshinagachi/stats/stats_YYYY-MM-DD.json に全動画の数字・アナリティクス・上位コメントを書き出す

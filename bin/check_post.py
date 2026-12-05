@@ -8,7 +8,7 @@
 
 見ること:
   動画   … 60秒未満 / 9.5MB以下 / 1080x1920 / 音声あり
-  切り方 … 始まりと終わりがテロップの切り替わりに合っている（前後のテロップの切れ端が映らない）
+  切り方 … 始まりと終わりがテロップの切り替わりに合っている／言葉の途中で切れていない（bin/boundary.py）
   文字   … ヘッダー1行10文字×2行以内 / ラベルが決まった3つのどれか
   投稿   … タイトル末尾【粗品切り抜き】/ 出典コメントにURL / 公開まで3時間以上 / 60秒未満
   並び   … 直前の投稿と同じ元動画ではない / 直近10本のラベル割合（参考表示）
@@ -66,10 +66,21 @@ def main():
 
     # 切り方（テロップの切り替わりに合っているか）
     if a.src and a.start is not None and a.end is not None:
-        for name, t in (("始まり", a.start), ("終わり", a.end)):
-            ch = [c for c, _ in changes(a.src, max(0, t - 1.5), t + 1.5)]
-            near = min((abs(c - t) for c in ch), default=99)
-            ok(near <= 0.2, f"{name}がテロップの切り替わり", f"{t:.2f}秒（最寄りの切り替わりまで {near:.2f}秒）")
+        # 始まり：前のテロップの切れ端が映らないよう、切り替わりの直後（0.2秒以内）から
+        ch = [c for c, _ in changes(a.src, max(0, a.start - 1.5), a.start + 1.5)]
+        near = min((abs(c - a.start) for c in ch), default=99)
+        ok(near <= 0.2, "始まりがテロップの切り替わり", f"{a.start:.2f}秒（最寄りの切り替わりまで {near:.2f}秒）")
+        # 終わり：言い切った直後ならテロップの途中でよい。最後の0.4秒に新しいテロップが一瞬映らないこと
+        ch = [c for c, _ in changes(a.src, a.end - 0.6, a.end + 0.05)]
+        flash = [c for c in ch if a.end - 0.4 < c < a.end - 0.05]
+        ok(not flash, "終わりに次のテロップが一瞬映らない", f"{a.end:.2f}秒" + (f"（{flash[0]:.2f}秒に切り替わり）" if flash else ""))
+
+    # 言葉の途中で切れていないか（始まり・終わりの前後を単語単位で書き起こす）
+    if a.src and a.start is not None and a.end is not None:
+        from boundary import check as bcheck
+        for t, name in ((a.start, "始まり"), (a.end, "終わり")):
+            good, msg = bcheck(a.src, t, name)
+            ok(good, f"{name}が言葉の切れ目", msg.split("：", 1)[-1])
 
     # 文字
     l1, l2 = split_header(a.header, a.split)
