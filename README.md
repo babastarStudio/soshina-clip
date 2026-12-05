@@ -26,5 +26,5 @@
 
 ## 書き出し例
 python3 bin/make_short.py --src sources/<ID>/video.mp4 --start 1030 --end 1042 \
-  --header "日本一のツッコミで殴られた粗品" --label バチが当たる粗品 \
+  --header "日本一のツッコミで殴られた粗品" \
   --source-title "タクシーの運転手に殴られた" --subs subs.json --out out/<ID>_1.mp4

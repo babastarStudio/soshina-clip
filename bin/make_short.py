@@ -71,19 +71,15 @@ def split_header(text, split=None):
 def overlay_png(path, header, source_title, split, label, context="", vid_bottom=1268, cta="", header_box=False):
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    tag, ft = label, font("bold", 34)
-    tw = d.textlength(tag, font=ft)
     icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", CFG.get("LABEL_ICON", ""))
     has_icon = bool(CFG.get("LABEL_ICON")) and os.path.isfile(icon_path)
-    isz, gap = 84, 12
-    shift = (isz + gap) / 2 if has_icon else 0   # ラベル＋アイコンの組を中央に置く
-    x0 = (W - tw) / 2 - shift
-    d.rounded_rectangle([x0 - 24, 250, x0 + tw + 24, 310], radius=30, fill=YELLOW)
-    d.text((x0, 254), tag, font=ft, fill="black")
-    if has_icon:   # チャンネルアイコン（花の粗品）をラベルの右に
-        ic = Image.open(icon_path).convert("RGBA")
-        ic.thumbnail((isz, isz), Image.LANCZOS)
-        im.alpha_composite(ic, (int(x0 + tw + 24 + gap), int(280 - ic.height / 2)))
+    icon_pos = CFG.get("ICON_POS", "cta")      # cta: 登録の呼びかけの左 / source: 元動画タイトルの左 / label: ラベルの右（旧）
+    if label:                                   # ラベル（黄色ピル）は 2026-12-05 で廃止。--label を渡した時だけ描く
+        ft = font("bold", 34)
+        tw = d.textlength(label, font=ft)
+        x0 = (W - tw) / 2
+        d.rounded_rectangle([x0 - 24, 250, x0 + tw + 24, 310], radius=30, fill=YELLOW)
+        d.text((x0, 254), label, font=ft, fill="black")
     l1, l2 = split_header(header, split)
     fh = font("black", 84)
     if header_box:
@@ -104,12 +100,25 @@ def overlay_png(path, header, source_title, split, label, context="", vid_bottom
         hi, _, lo = cta.partition("|")
         fcta = font("black", 50)
         w1, w2 = d.textlength(hi, font=fcta), d.textlength(lo, font=fcta)
-        x = (W - w1 - w2) / 2
+        isz = 76 if (has_icon and icon_pos == "cta") else 0
+        x = (W - w1 - w2 - (isz + 14 if isz else 0)) / 2 + (isz + 14 if isz else 0)
         y = 1470   # 画面下の YouTube の表示（タイトル等、下から約2割）に重ならない一番下
+        if isz:    # 顔アイコンを呼びかけの左に（花の粗品）
+            ic = Image.open(icon_path).convert("RGBA"); ic.thumbnail((isz, isz), Image.LANCZOS)
+            im.alpha_composite(ic, (int(x - 14 - ic.width), int(y + 34 - ic.height / 2)))
         d.text((x, y), hi, font=fcta, fill=YELLOW, stroke_width=5, stroke_fill="black")
         d.text((x + w1, y), lo, font=fcta, fill="white", stroke_width=5, stroke_fill="black")
     if source_title:
-        ctext(d, (vid_bottom + 190) if context else (vid_bottom + 40), f"「{source_title}」より", font("medium", 32), "#bdbdbd")
+        sy = (vid_bottom + 190) if context else (vid_bottom + 40)
+        st_text, fs = f"「{source_title}」より", font("medium", 32)
+        if has_icon and icon_pos == "source":
+            sw = d.textlength(st_text, font=fs); isz = 48
+            ic = Image.open(icon_path).convert("RGBA"); ic.thumbnail((isz, isz), Image.LANCZOS)
+            sx = (W - sw - isz - 10) / 2
+            im.alpha_composite(ic, (int(sx), int(sy + 22 - ic.height / 2)))
+            d.text((sx + isz + 10, sy), st_text, font=fs, fill="#bdbdbd")
+        else:
+            ctext(d, sy, st_text, fs, "#bdbdbd")
     im.save(path)
 
 
@@ -158,7 +167,7 @@ def main():
     ap.add_argument("--start", type=float, default=0); ap.add_argument("--end", type=float)
     ap.add_argument("--speed", type=float, default=float(CFG.get("DEFAULT_SPEED", 1.0))); ap.add_argument("--subs")
     ap.add_argument("--split", type=int)
-    ap.add_argument("--label", default=CFG.get("LABEL_DEFAULT", "粗品切り抜き"))
+    ap.add_argument("--label", default="", help="（廃止）黄色ピルのラベル。空なら描かない")
     ap.add_argument("--context", default="", help="動画の下に出す状況の一言（20字×2行まで）")
     ap.add_argument("--zoom", type=float, default=1.0, help="動画の拡大率。左右を切って大きく見せる（例 1.25）")
     ap.add_argument("--cta", default=CFG.get("CTA_TEXT", ""), help="登録の呼びかけ。「|」より前が黄色。空文字で消す")

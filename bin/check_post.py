@@ -49,7 +49,7 @@ def main():
     ap.add_argument("--end", type=float)
     ap.add_argument("--header", required=True)
     ap.add_argument("--split", type=int)
-    ap.add_argument("--label", required=True)
+    ap.add_argument("--label", default="", help="（廃止）旧3分類。渡した時だけ確認する")
     ap.add_argument("--config")
     ap.add_argument("--video-id")
     a = ap.parse_args()
@@ -74,7 +74,8 @@ def main():
     # 文字
     l1, l2 = split_header(a.header, a.split)
     ok(len(l1) <= 10 and len(l2) <= 10, "ヘッダー 1行10文字×2行", f"「{l1}」「{l2}」")
-    ok(a.label in LABELS, "ラベル", a.label)
+    if a.label:
+        ok(a.label in LABELS, "ラベル", a.label)
 
     # 投稿設定
     if a.config:
@@ -90,8 +91,8 @@ def main():
     rows = list(csv.DictReader(open(log, encoding="utf-8"))) if os.path.exists(log) else []
     if a.video_id and rows:
         ok(rows[-1].get("video_id") != a.video_id, "直前の投稿と別の元動画", rows[-1].get("video_id", ""))
-    recent = [r.get("label") for r in rows[-10:]]
-    if recent:
+    recent = [r.get("label") for r in rows[-10:] if r.get("label")]
+    if recent and a.label:
         warn("直近のラベル割合（目安 6:3:1）", " / ".join(f"{l}:{recent.count(l)}" for l in LABELS))
 
     for st, name, detail in results:
