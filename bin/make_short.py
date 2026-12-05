@@ -18,7 +18,7 @@ HEADER_LIFT = 150     # ラベルが無い時にヘッダーを上げる量
 # split レイアウト：テロップの帯（元動画の下 BAND_FROM/720 から下）は横幅そのまま下に置き、上の映像だけ左右を切って大きくする
 BAND_FROM = 490       # 既定値。実際は telop_top() で1本ごとに調べる
 SPLIT_PIC_Y = 440
-TIGHT_VID_Y = 470     # tight レイアウトで動画を置くY座標
+TIGHT_VID_Y = 590     # tight レイアウトで動画を置くY座標（見える範囲の真ん中にまとまるよう 2026-12-05 下げた）
 
 
 def telop_top(src, start, end, step=1.0):
@@ -109,7 +109,7 @@ def overlay_png(path, header, source_title, split, label, context="", vid_bottom
     fh = font("black", 96 if tight else 84)
     dy = 0 if label else -HEADER_LIFT   # ラベルが無い時はヘッダーを上に詰める
     if tight:
-        dy -= 20
+        dy += 100   # tight では動画を下げた分ヘッダーも下げる
     if header_box:
         top = (350 if l1 else 405) + dy
         d.rounded_rectangle([40, top, W - 40, 575 + dy], radius=28, fill=(0, 0, 0, 215))
@@ -125,22 +125,27 @@ def overlay_png(path, header, source_title, split, label, context="", vid_bottom
         lines = [context[i:i + 20] for i in range(0, len(context), 20)][:2]
         for i, ln in enumerate(lines):
             ctext(d, vid_bottom + 36 + i * 62, ln, fc, "white", 4)
-    if cta:   # 登録の呼びかけ（「|」より前を黄色）
-        hi, _, lo = cta.partition("|")
+    if cta:   # 登録の呼びかけ。「＼ … ／」の形なら顔アイコンを ＼ の内側に入れる（2026-12-05）
         fcta = font("black", 50)
-        w1, w2 = d.textlength(hi, font=fcta), d.textlength(lo, font=fcta)
-        isz = 76 if (has_icon and icon_pos == "cta") else 0
-        x = (W - w1 - w2 - (isz + 14 if isz else 0)) / 2 + (isz + 14 if isz else 0)
         y = (vid_bottom + 120) if tight else 1470   # 通常は YouTube の表示（下から約2割）に重ならない一番下
-        if isz:    # 顔アイコンを呼びかけの左に（花の粗品）
-            ic = Image.open(icon_path).convert("RGBA"); ic.thumbnail((isz, isz), Image.LANCZOS)
-            im.alpha_composite(ic, (int(x - 14 - ic.width), int(y + 34 - ic.height / 2)))
-        if theme == "dark":
-            d.text((x, y), hi, font=fcta, fill=YELLOW, stroke_width=5, stroke_fill="black")
-            d.text((x + w1, y), lo, font=fcta, fill="white", stroke_width=5, stroke_fill="black")
+        txt = cta.replace("|", "")
+        isz = 76 if (has_icon and icon_pos == "cta") else 0
+        if txt.startswith("＼") and txt.endswith("／"):
+            left, body, right = "＼ ", txt[1:-1].strip() + " ", "／"
         else:
-            d.text((x, y), hi, font=fcta, fill="#e60012")
-            d.text((x + w1, y), lo, font=fcta, fill="#111111")
+            left, body, right = "", txt + " ", ""
+        parts = [left, body, right]
+        ws = [d.textlength(t, font=fcta) for t in parts]
+        gap = 10 if isz else 0
+        total = sum(ws) + (isz + gap if isz else 0)
+        x = (W - total) / 2
+        col, sk = (YELLOW, 5) if theme == "dark" else ("#e60012", 0)
+        d.text((x, y), left, font=fcta, fill=col, stroke_width=sk, stroke_fill="black"); x += ws[0]
+        if isz:    # 顔アイコン（花の粗品）
+            ic = Image.open(icon_path).convert("RGBA"); ic.thumbnail((isz, isz), Image.LANCZOS)
+            im.alpha_composite(ic, (int(x), int(y + 34 - ic.height / 2))); x += isz + gap
+        d.text((x, y), body, font=fcta, fill=col, stroke_width=sk, stroke_fill="black"); x += ws[1]
+        d.text((x, y), right, font=fcta, fill=col, stroke_width=sk, stroke_fill="black")
     if source_title:
         sy = (vid_bottom + 190) if context else (vid_bottom + 40)
         st_text, fs = f"「{source_title}」より", font("medium", 32)
